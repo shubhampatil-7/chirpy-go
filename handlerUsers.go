@@ -267,6 +267,17 @@ func (apicfg *apiConfig) handlerUpgradeUser(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	apiKey, err := auth.GetAPIKey(r.Header)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Only with apikey allowed", err)
+		return
+	}
+
+	if apiKey != apicfg.POLKAKEY {
+		respondWithError(w, http.StatusUnauthorized, "Not a valid apikey", err)
+		return
+	}
+
 	_, err = apicfg.dbQueries.FindUserByID(r.Context(), id)
 	if err != nil {
 		respondWithError(w, http.StatusNotFound, "Couln't find this user id", err)

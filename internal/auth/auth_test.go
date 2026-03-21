@@ -65,6 +65,30 @@ func TestExpiredJWT(t *testing.T) {
 	}
 }
 
+func TestGetAPIKey(t *testing.T) {
+	headers := http.Header{}
+	headers.Add("Authorization", "ApiKey my-secret-api-key")
+
+	result, err := GetAPIKey(headers)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	expected := "my-secret-api-key"
+	if result != expected {
+		t.Errorf("expected %v, got %v", expected, result)
+	}
+}
+
+func TestGetAPIKeyMissing(t *testing.T) {
+	headers := http.Header{}
+
+	_, err := GetAPIKey(headers)
+	if err == nil {
+		t.Fatal("expected error for missing api key, got nil")
+	}
+}
+
 func TestWrongSecret(t *testing.T) {
 	userID := uuid.New()
 

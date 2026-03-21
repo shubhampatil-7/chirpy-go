@@ -83,3 +83,16 @@ func CheckPasswordHash(password, hash string) (bool, error) {
 	}
 	return match, nil
 }
+
+func GetAPIKey(headers http.Header) (string, error) {
+
+	apiKey := headers.Get("Authorization")
+	if len(apiKey) < 2 {
+		return "", errors.New("Couldn't extract api key")
+	}
+	apiKey = strings.Split(apiKey, " ")[1]
+	if apiKey == "" {
+		return "", errors.New("Couldn't extract api key")
+	}
+	return apiKey, nil
+}

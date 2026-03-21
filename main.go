@@ -17,6 +17,7 @@ type apiConfig struct {
 	dbQueries      *database.Queries
 	platform       string
 	JWTSECRET      string
+	POLKAKEY       string
 }
 
 func main() {
@@ -25,6 +26,7 @@ func main() {
 	const port = "8080"
 	dbUrl := os.Getenv("DB_URL")
 	jwtSecret := os.Getenv("JWT_SECRET")
+	polkaKey := os.Getenv("POLKA_KEY")
 	db, err := sql.Open("postgres", dbUrl)
 	if err != nil {
 		log.Fatalf("DB Not Connected: %v", err)
@@ -36,6 +38,7 @@ func main() {
 		dbQueries:      dbQueries,
 		platform:       "dev",
 		JWTSECRET:      jwtSecret,
+		POLKAKEY:       polkaKey,
 	}
 
 	router := http.NewServeMux()
