@@ -41,3 +41,8 @@ UPDATE users SET email = $1, hashed_password = $2 WHERE id = $3 RETURNING *;
 
 -- name: UpdateToRed :exec
 UPDATE users SET is_chirpy_red = true WHERE id = $1;
+
+-- name: GetChirpsByAuthorID :many
+SELECT id, created_at, updated_at, body, user_id FROM chirps 
+WHERE user_id = $1
+ORDER BY created_at ASC;

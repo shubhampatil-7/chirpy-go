@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -71,7 +72,6 @@ func (apiCfg *apiConfig) handlerChripCreate(w http.ResponseWriter, r *http.Reque
 		UserId:    createdChirp.UserID,
 	})
 }
-
 func (apiCfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
 	type returnVals struct {
 		ID        uuid.UUID `json:"id"`
@@ -82,24 +82,63 @@ func (apiCfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request
 	}
 	chirps := []returnVals{}
 
-	data, err := apiCfg.dbQueries.GetAllChirps(r.Context())
+	query := r.URL.Query().Get("author_id")
 
-	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't retrieve chirps", err)
-		return
+	sortParam := r.URL.Query().Get("sort")
+	if sortParam == "" {
+		sortParam = "asc"
 	}
 
-	for _, chirp := range data {
-		chirps = append(chirps, returnVals{
-			ID:        chirp.ID,
-			CreatedAt: chirp.CreatedAt,
-			UpdatedAt: chirp.UpdatedAt,
-			Body:      chirp.Body,
-			UserId:    chirp.UserID,
-		})
+	if query == "" {
+		// Get all chirps
+		data, err := apiCfg.dbQueries.GetAllChirps(r.Context())
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, "Couldn't retrieve chirps", err)
+			return
+		}
+		for _, chirp := range data {
+			chirps = append(chirps, returnVals{
+				ID:        chirp.ID,
+				CreatedAt: chirp.CreatedAt,
+				UpdatedAt: chirp.UpdatedAt,
+				Body:      chirp.Body,
+				UserId:    chirp.UserID,
+			})
+		}
+	} else {
+		// Get chirps by author_id
+		userID, err := uuid.Parse(query)
+		if err != nil {
+			respondWithError(w, http.StatusBadRequest, "Couldn't parse author_id", err)
+			return
+		}
+
+		data, err := apiCfg.dbQueries.GetChirpsByAuthorID(r.Context(), userID)
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, "Couldn't retrieve chirps", err)
+			return
+		}
+
+		for _, chirp := range data {
+			chirps = append(chirps, returnVals{
+				ID:        chirp.ID,
+				CreatedAt: chirp.CreatedAt,
+				UpdatedAt: chirp.UpdatedAt,
+				Body:      chirp.Body,
+				UserId:    chirp.UserID,
+			})
+		}
 	}
+
+	// Sort AFTER both branches
+	sort.Slice(chirps, func(i, j int) bool {
+		if sortParam == "desc" {
+			return chirps[i].CreatedAt.After(chirps[j].CreatedAt)
+		}
+		return chirps[i].CreatedAt.Before(chirps[j].CreatedAt)
+	})
+
 	respondWithJSON(w, 200, chirps)
-
 }
 
 func (apiCfg *apiConfig) handlerGetChirpByID(w http.ResponseWriter, r *http.Request) {
@@ -122,13 +161,7 @@ func (apiCfg *apiConfig) handlerGetChirpByID(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	respondWithJSON(w, 200, returnVals{
-		ID:        data.ID,
-		CreatedAt: data.CreatedAt,
-		UpdatedAt: data.UpdatedAt,
-		Body:      data.Body,
-		UserId:    data.UserID,
-	})
+	respondWithJSON(w, 200, data.Body)
 
 }
 
