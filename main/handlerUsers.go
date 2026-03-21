@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -19,10 +20,11 @@ func (apicfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Reque
 	}
 
 	type returnVals struct {
-		ID        uuid.UUID `json:"id"`
-		CreatedAt time.Time `json:"created_at"`
-		UpdatedAt time.Time `json:"updated_at"`
-		Email     string    `json:"email"`
+		ID          uuid.UUID `json:"id"`
+		CreatedAt   time.Time `json:"created_at"`
+		UpdatedAt   time.Time `json:"updated_at"`
+		Email       string    `json:"email"`
+		IsChirpyRed bool      `json:"is_chirpy_red"`
 	}
 	decoder := json.NewDecoder(r.Body)
 	params := paramters{}
@@ -48,10 +50,11 @@ func (apicfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Reque
 		respondWithError(w, http.StatusInternalServerError, "Couldn't Create User", err)
 	}
 	returnValues := returnVals{
-		ID:        user.ID,
-		CreatedAt: user.CreatedAt,
-		UpdatedAt: user.UpdatedAt,
-		Email:     user.Email,
+		ID:          user.ID,
+		CreatedAt:   user.CreatedAt,
+		UpdatedAt:   user.UpdatedAt,
+		Email:       user.Email,
+		IsChirpyRed: user.IsChirpyRed,
 	}
 	respondWithJSON(w, 201, returnValues)
 
@@ -71,6 +74,7 @@ func (apicfg *apiConfig) handlerUserLogin(w http.ResponseWriter, r *http.Request
 		Email        string    `json:"email"`
 		Token        string    `json:"token"`
 		RefreshToken string    `json:"refresh_token"`
+		IsChirpyRed  bool      `json:"is_chirpy_red"`
 	}
 
 	decoder := json.NewDecoder(r.Body)
@@ -123,6 +127,7 @@ func (apicfg *apiConfig) handlerUserLogin(w http.ResponseWriter, r *http.Request
 		Email:        userDetails.Email,
 		Token:        token,
 		RefreshToken: refreshToken,
+		IsChirpyRed:  userDetails.IsChirpyRed,
 	}
 	respondWithJSON(w, 200, returnValues)
 }
@@ -169,4 +174,111 @@ func (apicfg *apiConfig) handlerRevoke(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (apicfg *apiConfig) handlerUserUpdate(w http.ResponseWriter, r *http.Request) {
+	type returnVals struct {
+		ID        uuid.UUID `json:"id"`
+		CreatedAt time.Time `json:"created_at"`
+		UpdatedAt time.Time `json:"updated_at"`
+		Email     string    `json:"email"`
+	}
+
+	type parameters struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+
+	decoder := json.NewDecoder(r.Body)
+	params := parameters{}
+	err := decoder.Decode(&params)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid parameters entered", err)
+		return
+	}
+
+	token, err := auth.GetBearerToken(r.Header)
+	fmt.Printf("TOKEN: %v", token)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Not a valid Token", err)
+		return
+	}
+
+	userId, err := auth.ValidateJWT(token, apicfg.JWTSECRET)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Not a valid User", err)
+		return
+	}
+
+	row, err := apicfg.dbQueries.FindUserByID(r.Context(), userId)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Couldn't Find this user", err)
+		return
+	}
+
+	hashed_pass, err := auth.HashPassword(params.Password)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't Hash Password for this user", err)
+		return
+	}
+
+	updatedUser, err := apicfg.dbQueries.UpdateUser(r.Context(), database.UpdateUserParams{
+		Email:          params.Email,
+		HashedPassword: hashed_pass,
+		ID:             row.ID,
+	})
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't update user", err)
+		return
+	}
+
+	returnValues := returnVals{
+		ID:        updatedUser.ID,
+		CreatedAt: updatedUser.CreatedAt,
+		UpdatedAt: updatedUser.UpdatedAt,
+		Email:     updatedUser.Email,
+	}
+	respondWithJSON(w, 200, returnValues)
+}
+
+func (apicfg *apiConfig) handlerUpgradeUser(w http.ResponseWriter, r *http.Request) {
+	type parameters struct {
+		Event string `json:"event"`
+		Data  struct {
+			UserID string `json:"user_id"`
+		} `json:"data"`
+	}
+
+	decoder := json.NewDecoder(r.Body)
+	params := parameters{}
+	err := decoder.Decode(&params)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Not a valid Request", err)
+		return
+	}
+
+	if params.Event != "user.upgraded" {
+		respondWithJSON(w, http.StatusNoContent, "")
+		return
+	}
+	id, err := uuid.Parse(params.Data.UserID)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldnt Parse USER ID", err)
+		return
+	}
+
+	_, err = apicfg.dbQueries.FindUserByID(r.Context(), id)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Couln't find this user id", err)
+		return
+	}
+	err = apicfg.dbQueries.UpdateToRed(r.Context(), id)
+
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couln't upgrage this user id to red", err)
+		return
+	}
+
+	respondWithJSON(w, http.StatusNoContent, "")
+
 }

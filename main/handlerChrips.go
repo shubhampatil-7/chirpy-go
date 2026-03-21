@@ -131,3 +131,47 @@ func (apiCfg *apiConfig) handlerGetChirpByID(w http.ResponseWriter, r *http.Requ
 	})
 
 }
+
+func (apicfg *apiConfig) handlerChirpDelete(w http.ResponseWriter, r *http.Request) {
+	type parameters struct {
+		ChirpID string `json:"chirpID"`
+	}
+
+	chirpID, err := uuid.Parse(r.PathValue("chirpID"))
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't Parse chirp ID", err)
+		return
+	}
+
+	token, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Couldn't Get token", err)
+		return
+	}
+
+	userID, err := auth.ValidateJWT(token, apicfg.JWTSECRET)
+	if err != nil {
+		respondWithError(w, http.StatusForbidden, "You are not Authorized", err)
+		return
+	}
+	chirp, err := apicfg.dbQueries.FindChirpByID(r.Context(), chirpID)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Couldn't Find this chirp", err)
+		return
+	}
+
+	if chirp.UserID != userID {
+		respondWithError(w, http.StatusForbidden, "You are not the owner of this chirp", err)
+		return
+	}
+
+	err = apicfg.dbQueries.DeleteChirpByID(r.Context(), chirpID)
+
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't Delete chirp", err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+
+}

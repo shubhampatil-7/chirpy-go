@@ -45,14 +45,19 @@ func main() {
 	router.HandleFunc("GET /api/healthz", handlerReadiness)
 	router.HandleFunc("POST /admin/reset", apiCfg.handlerReset)
 	router.HandleFunc("GET /admin/metrics", apiCfg.handlerMetrics)
+
 	router.HandleFunc("POST /api/users", apiCfg.handlerUsersCreate)
 	router.HandleFunc("POST /api/login", apiCfg.handlerUserLogin)
 	router.HandleFunc("POST /api/refresh", apiCfg.handlerUserRefresh)
 	router.HandleFunc("POST /api/revoke", apiCfg.handlerRevoke)
+	router.HandleFunc("POST /api/polka/webhooks", apiCfg.handlerUpgradeUser)
+	router.HandleFunc("PUT /api/users", apiCfg.handlerUserUpdate)
 
 	router.HandleFunc("POST /api/chirps", apiCfg.handlerChripCreate)
 	router.HandleFunc("GET /api/chirps", apiCfg.handlerGetChirps)
 	router.HandleFunc("GET /api/chirps/{id}", apiCfg.handlerGetChirpByID)
+	router.HandleFunc("DELETE /api/chirps/{chirpID}", apiCfg.handlerChirpDelete)
+
 	srv := &http.Server{
 		Addr:    ":" + port,
 		Handler: router,
